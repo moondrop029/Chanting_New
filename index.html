@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <!-- ป้องกันการซูมอัตโนมัติบน iPhone และรองรับ Safe Area -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>บทสวดมนต์และนับรอบ</title>
+
+  <!-- ตั้งค่าสำหรับ Add to Home Screen บน iPhone (iOS Web App) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="สวดมนต์" />
+  <meta name="theme-color" content="#FAF6F0" />
+  <link rel="apple-touch-icon" href="icon.png" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- ฟอนต์ภาษาไทยสไตล์พุทธศิลป์โมเดิร์น (Sarabun & Noto Serif Thai) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Thai:wght@400;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-cream: #FAF6F0;
+      --card-cream: #FFFDF9;
+      --gold: #C59D5F;
+      --gold-dark: #A67C3D;
+      --brown-dark: #5C4033;
+      --brown-soft: #8A6B58;
+      --border-soft: #E8DEC8;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-cream);
+      color: var(--brown-dark);
+      font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    .font-serif-thai {
+      font-family: 'Noto Serif Thai', 'Sarabun', serif;
+    }
+
+    /* พื้นที่ปลอดภัยสำหรับ iPhone (Notch & Home Indicator) */
+    .safe-top {
+      padding-top: max(env(safe-area-inset-top), 0.75rem);
+    }
+    .safe-bottom {
+      padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+    }
+
+    /* การย่อ/ขยายเมนูเลือกบทสวดแบบนุ่มนวล */
+    .collapsible-panel {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+      opacity: 0;
+    }
+    .collapsible-panel.open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    .collapsible-inner {
+      overflow: hidden;
+    }
+
+    /* แถบเลื่อนเนื้อหาบทสวด */
+    .chant-scroll {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: var(--gold) transparent;
+    }
+    .chant-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .chant-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(197, 157, 95, 0.5);
+      border-radius: 9999px;
+    }
+
+    /* แอนิเมชันเมื่อกดนับรอบ */
+    @keyframes countPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.16); color: var(--gold-dark); }
+      100% { transform: scale(1); }
+    }
+    .count-pop {
+      animation: countPop 0.24s ease-out;
+    }
+
+    /* ปุ่มนับรอบหลัก */
+    .btn-gold {
+      background: linear-gradient(135deg, #D4B075 0%, #C59D5F 55%, #B08749 100%);
+      box-shadow: 0 4px 12px rgba(166, 124, 61, 0.28);
+    }
+    .btn-gold:active {
+      transform: scale(0.96);
+    }
+
+    /* ข้อความแจ้งเตือนแบบไม่ใช้ alert() */
+    .toast-enter {
+      animation: toastFade 2.2s ease forwards;
+    }
+    @keyframes toastFade {
+      0% { opacity: 0; transform: translate(-50%, 8px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      80% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -6px); }
+    }
+  </style>
+</head>
+<body class="flex flex-col h-[100dvh] w-full max-w-2xl mx-auto shadow-xl bg-[#FAF6F0] relative">
+
+  <!-- ส่วนหัวและเมนูเลือกบทสวดแบบพับ/ย่อได้ (Collapsible Header) -->
+  <header class="safe-top px-3 pb-2.5 bg-[#FFFDF9]/95 backdrop-blur-sm border-b border-[#E8DEC8] z-20 shrink-0 shadow-sm">
+    <!-- แถบหัวข้อกะทัดรัด -->
+    <div class="flex items-center justify-between gap-2">
+      <!-- ปุ่มเปิด/ปิดรายการบทสวด -->
+      <button
+        id="toggleMenuBtn"
+        type="button"
+        onclick="toggleChantMenu()"
+        aria-expanded="false"
+        aria-controls="chantMenuPanel"
+        class="flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#E8DEC8] active:bg-[#F2E9DA] transition"
+      >
+        <div class="flex items-center gap-2 min-w-0 text-left">
+          <span class="w-6 h-6 rounded-full bg-[#C59D5F]/15 text-[#A67C3D] flex items-center justify-center shrink-0 text-xs font-bold" id="headerChantIndex">1</span>
+          <div class="min-w-0">
+            <div class="text-[10px] leading-tight text-[#8A6B58] font-medium">บทสวดที่เลือก</div>
+            <div id="headerChantTitle" class="text-sm font-bold text-[#5C4033] truncate font-serif-thai">
+              บทพระคาถามหาจักรพรรดิ
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0 text-[#A67C3D]">
+          <span id="toggleMenuText" class="text-[11px] font-semibold">เปลี่ยนบท</span>
+          <svg id="toggleChevron" class="w-4 h-4 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+      </button>
+
+      <!-- ปุ่มเปิด/ปิดเสียงระฆังทองเหลือง -->
+      <button
+        id="soundToggleBtn"
+        type="button"
+        onclick="toggleSound()"
+        title="เปิด/ปิดเสียงระฆัง"
+        class="w-10 h-10 rounded-xl bg-[#FAF6F0] border border-[#E8DEC8] flex items-center justify-center text-[#A67C3D] active:scale-95 transition shrink-0"
+      >
+        <!-- ไอคอนเสียงเปิด -->
+        <svg id="soundOnIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+        </svg>
+        <!-- ไอคอนเสียงปิด -->
+        <svg id="soundOffIcon" class="w-5 h-5 hidden text-[#B09B8D]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- รายการบทสวดแบบ Grid 2 คอลัมน์ × 3 แถว (พับ/ขยายได้) -->
+    <div id="chantMenuPanel" class="collapsible-panel">
+      <div class="collapsible-inner">
+        <div id="chantGrid" class="grid grid-cols-2 gap-2 pt-2.5">
+          <!-- สร้างปุ่มบทสวดทั้ง 6 บทด้วย JavaScript -->
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- พื้นที่แสดงเนื้อหาบทสวด (ขยายเต็มพื้นที่ว่างทั้งหมด) -->
+  <main class="flex-1 min-h-0 overflow-y-auto chant-scroll px-3.5 py-3">
+    <article class="bg-[#FFFDF9] border border-[#E8DEC8] rounded-2xl p-4 sm:p-5 shadow-sm">
+      <!-- หัวข้อบทสวดและป้ายจำนวนจบ -->
+      <div class="flex flex-col items-center text-center pb-3 mb-3 border-b border-[#EFE6D5]">
+        <div class="w-8 h-1 rounded-full bg-[#C59D5F]/60 mb-2"></div>
+        <h1 id="chantTitle" class="font-serif-thai text-xl sm:text-2xl font-bold text-[#5C4033] leading-snug">
+          <!-- ชื่อบทสวด -->
+        </h1>
+        <p id="chantSubtitle" class="text-xs sm:text-sm text-[#8A6B58] mt-1">
+          <!-- คำอธิบายย่อ -->
+        </p>
+
+        <!-- ตัวเลือกกำลังวัน (แสดงเฉพาะบทคาถาพระฉิมพลี) -->
+        <div id="daySelectorWrapper" class="hidden w-full mt-3 pt-3 border-t border-dashed border-[#E8DEC8]">
+          <div class="text-xs font-semibold text-[#8A6B58] mb-2">เลือกจำนวนจบตามกำลังวันทั้ง 8 ช่วงวัน</div>
+          <div id="daySelectorGrid" class="grid grid-cols-4 gap-1.5">
+            <!-- สร้างปุ่ม 8 ช่วงวันด้วย JavaScript -->
+          </div>
+        </div>
+      </div>
+
+      <!-- เนื้อหาบทสวดภาษาไทย -->
+      <div id="chantContent" class="font-serif-thai text-[17px] sm:text-[18px] leading-[1.95] text-[#4A3227] space-y-3 text-center select-text">
+        <!-- เนื้อหาบทสวด -->
+      </div>
+
+      <!-- คำแปลหรืออานิสงส์สั้นๆ -->
+      <div id="chantNote" class="mt-4 pt-3 border-t border-[#EFE6D5] text-xs sm:text-sm text-[#8A6B58] text-center leading-relaxed">
+        <!-- หมายเหตุ -->
+      </div>
+    </article>
+
+    <!-- เว้นระยะด้านล่างเล็กน้อยเพื่อให้เลื่อนอ่านได้สบาย -->
+    <div class="h-3"></div>
+  </main>
+
+  <!-- แถบระบบนับรอบติดขอบล่างจอ -->
+  <footer class="safe-bottom px-3 pt-2.5 bg-[#FFFDF9]/95 backdrop-blur-sm border-t border-[#E8DEC8] z-20 shrink-0 shadow-[0_-4px_16px_rgba(92,64,51,0.06)]">
+    <!-- แถบความคืบหน้า (Progress Bar) -->
+    <div class="w-full h-1.5 bg-[#EFE6D5] rounded-full overflow-hidden mb-2.5">
+      <div id="progressBar" class="h-full bg-[#C59D5F] rounded-full transition-all duration-300" style="width: 0%"></div>
+    </div>
+
+    <div class="flex items-center justify-between gap-2.5">
+      <!-- ฝั่งซ้าย: ตัวเลขรอบที่นับ / เป้าหมาย + ปุ่มลด & รีเซ็ต -->
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="flex flex-col items-center justify-center bg-[#FAF6F0] border border-[#E8DEC8] rounded-xl px-3 py-1.5 min-w-[78px]">
+          <span class="text-[10px] text-[#8A6B58] leading-none mb-0.5">รอบที่</span>
+          <div class="flex items-baseline gap-0.5 leading-none">
+            <span id="currentCount" class="text-2xl font-bold text-[#5C4033] tabular-nums">0</span>
+            <span class="text-xs text-[#8A6B58] font-medium">/<span id="targetCount">9</span></span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <button
+            type="button"
+            onclick="decrementCount()"
+            aria-label="ลดจำนวนรอบ"
+            class="px-2.5 py-1 rounded-lg bg-[#FAF6F0] border border-[#E8DEC8] text-xs font-semibold text-[#5C4033] active:bg-[#EFE6D5] transition"
+          >
+            -1
+          </button>
+          <button
+            type="button"
+            onclick="resetCount()"
+            aria-label="รีเซ็ตจำนวนรอบ"
+            class="px-2.5 py-1 rounded-lg bg-[#FAF6F0] border border-[#E8DEC8] text-xs font-semibold text-[#8A6B58] active:bg-[#EFE6D5] transition"
+          >
+            รีเซ็ต
+          </button>
+        </div>
+      </div>
+
+      <!-- ฝั่งขวา: ปุ่มนับเพิ่ม (+1) ขนาดใหญ่ หรือปุ่มไปบทถัดไปเมื่อนับครบ -->
+      <div class="flex-1 flex items-center justify-end gap-2">
+        <button
+          id="nextChantBtn"
+          type="button"
+          onclick="goToNextChant()"
+          class="hidden flex-1 py-3 px-3 rounded-2xl bg-[#5C4033] text-[#FAF6F0] font-bold text-sm shadow-md active:scale-95 transition flex items-center justify-center gap-1"
+        >
+          <span>ไปบทถัดไป</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+
+        <button
+          id="incrementBtn"
+          type="button"
+          onclick="incrementCount()"
+          class="flex-1 max-w-[180px] py-3 px-4 rounded-2xl btn-gold text-white font-bold text-base tracking-wide flex items-center justify-center gap-1.5 transition"
+        >
+          <span class="text-xl leading-none">+1</span>
+          <span>นับรอบ</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- กล่องแจ้งเตือน Toast -->
+  <div id="toast" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-[#5C4033] text-[#FAF6F0] text-xs font-medium shadow-lg z-50 whitespace-nowrap"></div>
+
+  <script>
+    /**
+     * ข้อมูลบทสวดทั้ง 6 บท
+     */
+    const CHANTS = [
+      {
+        id: 'maha-chakkraphat',
+        title: 'บทพระคาถามหาจักรพรรดิ',
+        shortTitle: 'มหาจักรพรรดิ',
+        subtitle: 'หลวงปู่ดู่ พรหมปัญโญ (สวดเสริมสิริมงคล คุ้มครองดวงชะตา)',
+        defaultTarget: 9,
+        paragraphs: [
+          'นะโม ตัสสะ ภะคะวะโต อะระหะโต สัมมาสัมพุทธัสสะ (๓ จบ)',
+          'นะโม พุทธายะ พระพุทธะ ไตรรัตนะญาณ\nมณีนพรัตน์ สีสะหัสสะ สุธรรมา\nพุทโธ ธัมโม สังโฆ ยะธาพุทโมนะ',
+          'พุทธะบูชา ธัมมะบูชา สังฆะบูชา\nอัคคีทานัง วะรังคันธัง\nสีวลี จะ มหาเถรัง\nอะหัง วันทามิ ทูระโต\nอะหัง วันทามิ ธาตุโย\nอะหัง วันทามิ สัพพะโส\nพุทธะ ธัมมะ สังฆะ ปูเชมิ'
+        ],
+        note: 'แนะนำสวดตามกำลังวัน หรือเริ่มต้นที่ 9 จบ เพื่อความเป็นสิริมงคล'
+      },
+      {
+        id: 'phra-chimphali',
+        title: 'คาถาพระฉิมพลี (คาถาพระสีวลี)',
+        shortTitle: 'พระฉิมพลี (สีวลี)',
+        subtitle: 'เมตตามหานิยม โชคลาภ การค้าขายเจริญรุ่งเรือง',
+        defaultTarget: 15,
+        hasDaySelector: true,
+        paragraphs: [
+          'นะโม ตัสสะ ภะคะวะโต อะระหะโต สัมมาสัมพุทธัสสะ (๓ จบ)',
+          'นะชาลีติ ประสิทธิลาภา\nปะสันนะจิตตา สะทา โหนติ\nปิยัง มะมะ สัพเพชะนา\nพะหูชะนา สัพเพทิสา สะมาคะตา',
+          'กาละโภชะนา วิกาละโภชะนา\nอาคัจฉันติ ปิยัง มะมะ\nสีวลี จะ มหาเถโร\nสัพพะลาโภ นิรันตะรัง ตะมะหัง สังฆัง\nสิระสา นะมามิ'
+        ],
+        note: 'เลือกจำนวนจบตามกำลังวันทั้ง 8 ช่วงวันด้านบน เพื่อสวดบูชาประจำวัน'
+      },
+      {
+        id: 'phochangkhaparitta',
+        title: 'โพชฌังคะปะริตตัง',
+        shortTitle: 'โพชฌังคะปะริตตัง',
+        subtitle: 'บทสวดเพื่อความสงบใจ บรรเทาทุกข์ และเสริมสุขภาพ',
+        defaultTarget: 3,
+        paragraphs: [
+          'โพชฌังโค สะติสังขาโต ธัมมานัง วิจะโย ตะถา\nวิริยัมปีติ ปัสสัทธิ โพชฌังคา จะ ตะถาปะเร\nสะมาธุเปกขะโพชฌังคา สัตเตเต สัพพะทัสสินา\nมุนินา สัมมะทักขาตา ภาวิตา พะหุลีกะตา',
+          'สังวัตตันติ อะภิญญายะ นิพพานายะ จะ โพธิยา\nเอเตนะ สัจจะวัชเชนะ โสตถิ เต โหตุ สัพพะดา',
+          'เอกัสมิง สะมะเย นาโถ โมคคัลลานัญจะ กัสสะปัง\nคิลาเน ทุกขิเต ทิสวา โพชฌังเค สัตตะ เทสะยิ\nเต จะ ตัง อะภินันทิตวา โรคา มุจจิงสุ ตังขะเณ\nเอเตนะ สัจจะวัชเชนะ โสตถิ เต โหตุ สัพพะดา',
+          'เอกะทา ธัมมะราชาปิ เคลัญเญนาภิปีฬิโต\nจุนทัตเถเรนะ ตัญเญวะ ภะณาเปตวานะ สาทะรัง\nสัมโมทิตวา จะ อาพาธา ตัมหา วุฏฐาสิ ฐานะโส\nเอเตนะ สัจจะวัชเชนะ โสตถิ เต โหตุ สัพพะดา',
+          'ปะหีนา เต จะ อาพาธา ติณณันนัมปิ มะเหสินัง\nมัคคาหะตะกิเลสาวะ ปัตตานุปปัตติธัมมะตัง\nเอเตนะ สัจจะวัชเชนะ โสตถิ เต โหตุ สัพพะดา'
+        ],
+        note: 'นิยมสวด 1–3 จบ พร้อมตั้งจิตอธิษฐานขอให้มีสุขภาพแข็งแรงและใจผ่องใส'
+      },
+      {
+        id: 'luang-pho-pan',
+        title: 'คาถาเรียกเงิน หลวงพ่อปาน',
+        shortTitle: 'คาถาเรียกเงิน ลพ.ปาน',
+        subtitle: 'พระคาถาปัจเจกะโพธิ์โปรดสัตว์ วัดบางนมโค',
+        defaultTarget: 9,
+        paragraphs: [
+          'นะโม ตัสสะ ภะคะวะโต อะระหะโต สัมมาสัมพุทธัสสะ (๓ จบ)',
+          'พุทธะ มะอะอุ นะโมพุทธายะ (๑ จบ)',
+          'วิระทะโย วิระโคนายัง\nวิระหิงสา วิระทาสี วิระทาสา\nวิระอิตถิโย พุทธัสสะ\nมานีมามะ พุทธัสสะ สวาโหม'
+        ],
+        note: 'สวดเป็นประจำเช้า–เย็น หรือก่อนเริ่มงานค้าขาย ครั้งละ 3, 5, 7 หรือ 9 จบ'
+      },
+      {
+        id: 'mongkut-phra-phutthachao',
+        title: 'คาถามงกุฎพระพุทธเจ้า',
+        shortTitle: 'มงกุฎพระพุทธเจ้า',
+        subtitle: 'คุ้มครองภยันตราย เสริมสติปัญญา และอำนาจบารมี',
+        defaultTarget: 9,
+        paragraphs: [
+          'นะโม ตัสสะ ภะคะวะโต อะระหะโต สัมมาสัมพุทธัสสะ (๓ จบ)',
+          'อิติปิ โส วิเสเสอิ\nอิเสเส พุทธะนาเมอิ\nอิเมนา พุทธะตังโสอิ\nอิโสตัง พุทธะปิติอิ'
+        ],
+        note: 'นิยมสวด 3, 9 หรือ 18 จบ ก่อนออกเดินทางหรือเมื่อต้องการความมั่นคงทางใจ'
+      },
+      {
+        id: 'karaniyametta-sutta',
+        title: 'กรณียเมตตสูตร',
+        shortTitle: 'กรณียเมตตสูตร',
+        subtitle: 'พระสูตรแห่งความเมตตา คุ้มครองให้หลับเป็นสุข ตื่นเป็นสุข',
+        defaultTarget: 1,
+        paragraphs: [
+          'กะระณียะมัตถะกุสะเลนะ ยันตัง สันตัง ปะทัง อะภิสะเมจจะ\nสักโก อุชู จะ สุหุชู จะ สุวะโจ จัสสะ มุทุ อะนะติมานี',
+          'สันตุสสะโก จะ สุภะโร จะ อัปปะกิจโจ จะ สัลละหุกะวุตติ\nสันตินทริโย จะ นิปะโก จะ อัปปะคัพโภ กุเลสุ อะนะนุคิทโธ',
+          'นะ จะ ขุททัง สะมาจะเร กิญจิ เยนะ วิญญู ปะเร อุปะวะเทยยุง\nสุขิโน วา เขมิโน โหนตุ สัพเพ สัตตา ภะวันตุ สุขิตัตตา',
+          'เย เกจิ ปาณะภูตัตถิ ตะสา วา ถาวะรา วา อะนะวะเสสา\nทีฆา วา เย มะหันตา วา มัชฌิมา รัสสะกา อะณุกะถูลา',
+          'ทิฏฐา วา เย จะ อะทิฏฐา เย จะ ทูเร วะสันติ อะวิทูเร\nภูตา วา สัมภะเวสี วา สัพเพ สัตตา ภะวันตุ สุขิตัตตา',
+          'นะ ปะโร ปะรัง นิกุพเพถะ นาติมัญเญถะ กัตถะจิ นัง กิญจิ\nพยาโรสะนา ปะฏิฆะสัญญา นาญญะมัญญัสสะ ทุกขะมิจเฉยยะ',
+          'มาตา ยะถา นิยัง ปุตตัง อายุสา เอกะปุตตะมะนุรักเข\nเอวัมปิ สัพพะภูเตสุ มานะสัมภาวะเย อะปะริมาณัง',
+          'เมตตัญจะ สัพพะโลกัสมิง มานะสัมภาวะเย อะปะริมาณัง\nอุทธัง อะโธ จะ ติริยัญจะ อะสัมพาธัง อะเวรัง อะสะปัตตัง',
+          'ติฏฐัญจะรัง นิสินโน วา สะยาโน วา ยาวะตัสสะ วิคะตะมิทโธ\nเอตัง สะติง อะธิฏเฐยยะ พรัหมะเมตัง วิหารัง อิธะมาหุ',
+          'ทิฏฐิญจะ อะนุปะคัมมะ สีละวา ทัสสะเนนะ สัมปันโน\nกาเมสุ วิเนยยะ เคธัง นะ หิ ชาตุ คัพภะเสยยัง ปุนะเรตีติ'
+        ],
+        note: 'สวดแผ่เมตตาให้ตนเองและสรรพสัตว์ทั้งปวงก่อนนอน เพื่อความสงบเย็น'
+      }
+    ];
+
+    /**
+     * กำลังวันทั้ง 8 ช่วงวันสำหรับคาถาพระฉิมพลี
+     */
+    const DAY_POWERS = [
+      { label: 'อาทิตย์', count: 6, color: 'text-red-700 bg-red-50 border-red-200' },
+      { label: 'จันทร์', count: 15, color: 'text-amber-700 bg-amber-50 border-amber-200' },
+      { label: 'อังคาร', count: 8, color: 'text-pink-700 bg-pink-50 border-pink-200' },
+      { label: 'พุธกลางวัน', count: 17, color: 'text-green-700 bg-green-50 border-green-200' },
+      { label: 'พุธกลางคืน', count: 12, color: 'text-emerald-800 bg-emerald-50 border-emerald-200' },
+      { label: 'พฤหัสบดี', count: 19, color: 'text-orange-700 bg-orange-50 border-orange-200' },
+      { label: 'ศุกร์', count: 21, color: 'text-sky-700 bg-sky-50 border-sky-200' },
+      { label: 'เสาร์', count: 10, color: 'text-purple-700 bg-purple-50 border-purple-200' }
+    ];
+
+    // สถานะของแอปพลิเคชัน
+    let currentIndex = 0;
+    let currentCount = 0;
+    let targetCount = CHANTS[0].defaultTarget;
+    let selectedDayIndex = 1; // ค่าเริ่มต้น จันทร์ (15 จบ)
+    let isSoundEnabled = true;
+    let isMenuOpen = false; // เริ่มต้นพับเก็บไว้เพื่อเพิ่มพื้นที่อ่านบทสวด
+    let audioCtx = null;
+
+    /**
+     * สังเคราะห์เสียงระฆังทองเหลืองด้วย Web Audio API (ไม่ต้องใช้ไฟล์เสียงภายนอก)
+     */
+    function playBellSound(isComplete = false) {
+      if (!isSoundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        // คลื่นฮาร์มอนิกจำลองระฆังทองเหลือง
+        const freqs = isComplete ? [528, 1056, 1584, 792] : [660, 1320, 1980];
+        const gains = isComplete ? [0.22, 0.12, 0.06, 0.1] : [0.16, 0.07, 0.03];
+        const duration = isComplete ? 2.4 : 1.1;
+
+        freqs.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gainNode = audioCtx.createGain();
+
+          osc.type = i === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+
+          gainNode.gain.setValueAtTime(0.001, now);
+          gainNode.gain.exponentialRampToValueAtTime(gains[i], now + 0.015);
+          gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration / (1 + i * 0.35));
+
+          osc.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+
+          osc.start(now);
+          osc.stop(now + duration);
+        });
+      } catch (e) {
+        // ข้ามหากเบราว์เซอร์ไม่รองรับ AudioContext
+      }
+    }
+
+    /**
+     * แสดงข้อความแจ้งเตือนสั้นๆ
+     */
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('hidden', 'toast-enter');
+      void toast.offsetWidth; // รีเซ็ตแอนิเมชัน
+      toast.classList.add('toast-enter');
+      setTimeout(() => toast.classList.add('hidden'), 2200);
+    }
+
+    /**
+     * เปิด/ปิดเมนูเลือกบทสวดด้านบน
+     */
+    function toggleChantMenu(forceState) {
+      isMenuOpen = typeof forceState === 'boolean' ? forceState : !isMenuOpen;
+      const panel = document.getElementById('chantMenuPanel');
+      const btn = document.getElementById('toggleMenuBtn');
+      const chevron = document.getElementById('toggleChevron');
+      const text = document.getElementById('toggleMenuText');
+
+      panel.classList.toggle('open', isMenuOpen);
+      btn.setAttribute('aria-expanded', String(isMenuOpen));
+      chevron.style.transform = isMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+      text.textContent = isMenuOpen ? 'ย่อลง' : 'เปลี่ยนบท';
+    }
+
+    /**
+     * เปิด/ปิดเสียงระฆัง
+     */
+    function toggleSound() {
+      isSoundEnabled = !isSoundEnabled;
+      document.getElementById('soundOnIcon').classList.toggle('hidden', !isSoundEnabled);
+      document.getElementById('soundOffIcon').classList.toggle('hidden', isSoundEnabled);
+      showToast(isSoundEnabled ? 'เปิดเสียงระฆังแล้ว' : 'ปิดเสียงระฆังแล้ว');
+    }
+
+    /**
+     * สร้าง Grid เมนูเลือกบทสวด 2 คอลัมน์ × 3 แถว
+     */
+    function renderChantGrid() {
+      const grid = document.getElementById('chantGrid');
+      grid.innerHTML = CHANTS.map((chant, idx) => {
+        const isActive = idx === currentIndex;
+        return `
+          <button
+            type="button"
+            onclick="selectChant(${idx})"
+            class="flex items-center gap-2 p-2.5 rounded-xl border text-left transition active:scale-[0.98] ${
+              isActive
+                ? 'bg-[#C59D5F]/15 border-[#C59D5F] text-[#5C4033] font-bold shadow-sm'
+                : 'bg-[#FAF6F0] border-[#E8DEC8] text-[#5C4033] hover:bg-[#F4ECE0]'
+            }"
+          >
+            <span class="w-5 h-5 rounded-full text-[11px] flex items-center justify-center shrink-0 font-bold ${
+              isActive ? 'bg-[#C59D5F] text-white' : 'bg-[#E8DEC8] text-[#5C4033]'
+            }">${idx + 1}</span>
+            <span class="text-xs leading-tight font-medium line-clamp-2">${chant.shortTitle}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    /**
+     * สร้างปุ่มเลือกกำลังวัน 8 ช่วงวันสำหรับคาถาพระฉิมพลี
+     */
+    function renderDaySelector() {
+      const grid = document.getElementById('daySelectorGrid');
+      grid.innerHTML = DAY_POWERS.map((day, idx) => {
+        const isActive = idx === selectedDayIndex;
+        return `
+          <button
+            type="button"
+            onclick="selectDayPower(${idx})"
+            class="flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border text-center transition active:scale-95 ${
+              isActive
+                ? 'bg-[#C59D5F] text-white border-[#A67C3D] font-bold shadow-sm'
+                : day.color
+            }"
+          >
+            <span class="text-[10px] leading-tight">${day.label}</span>
+            <span class="text-xs font-bold leading-tight">${day.count} จบ</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    /**
+     * เลือกกำลังวัน
+     */
+    function selectDayPower(idx) {
+      selectedDayIndex = idx;
+      targetCount = DAY_POWERS[idx].count;
+      currentCount = 0;
+      renderDaySelector();
+      updateCounterUI();
+      showToast(`ตั้งเป้าหมาย ${DAY_POWERS[idx].label} ${targetCount} จบ`);
+    }
+
+    /**
+     * เลือกบทสวดและพับเมนูเก็บอัตโนมัติ
+     */
+    function selectChant(idx) {
+      currentIndex = idx;
+      const chant = CHANTS[idx];
+      currentCount = 0;
+
+      if (chant.hasDaySelector) {
+        targetCount = DAY_POWERS[selectedDayIndex].count;
+      } else {
+        targetCount = chant.defaultTarget;
+      }
+
+      // อัปเดตส่วนหัว
+      document.getElementById('headerChantIndex').textContent = idx + 1;
+      document.getElementById('headerChantTitle').textContent = chant.title;
+
+      // อัปเดตเนื้อหาบทสวด
+      document.getElementById('chantTitle').textContent = chant.title;
+      document.getElementById('chantSubtitle').textContent = chant.subtitle;
+      document.getElementById('chantNote').textContent = chant.note;
+
+      const dayWrapper = document.getElementById('daySelectorWrapper');
+      if (chant.hasDaySelector) {
+        dayWrapper.classList.remove('hidden');
+        renderDaySelector();
+      } else {
+        dayWrapper.classList.add('hidden');
+      }
+
+      document.getElementById('chantContent').innerHTML = chant.paragraphs
+        .map(p => `<p class="whitespace-pre-line">${p}</p>`)
+        .join('');
+
+      // เลื่อนเนื้อหากลับไปบนสุด
+      document.querySelector('main').scrollTop = 0;
+
+      renderChantGrid();
+      updateCounterUI();
+      toggleChantMenu(false); // พับเมนูอัตโนมัติเมื่อเลือกบทเสร็จ
+    }
+
+    /**
+     * อัปเดตตัวเลขและแถบความคืบหน้านับรอบ
+     */
+    function updateCounterUI(animate = false) {
+      const countEl = document.getElementById('currentCount');
+      const targetEl = document.getElementById('targetCount');
+      const progressBar = document.getElementById('progressBar');
+      const nextBtn = document.getElementById('nextChantBtn');
+      const incBtn = document.getElementById('incrementBtn');
+
+      countEl.textContent = currentCount;
+      targetEl.textContent = targetCount;
+
+      const pct = Math.min(100, Math.round((currentCount / targetCount) * 100));
+      progressBar.style.width = `${pct}%`;
+
+      if (animate) {
+        countEl.classList.remove('count-pop');
+        void countEl.offsetWidth;
+        countEl.classList.add('count-pop');
+      }
+
+      // แสดงปุ่ม "ไปบทถัดไป" เมื่อนับครบตามเป้าหมาย
+      if (currentCount >= targetCount) {
+        nextBtn.classList.remove('hidden');
+        incBtn.classList.remove('flex-1', 'max-w-[180px]');
+        incBtn.classList.add('px-3.5');
+      } else {
+        nextBtn.classList.add('hidden');
+        incBtn.classList.add('flex-1', 'max-w-[180px]');
+        incBtn.classList.remove('px-3.5');
+      }
+    }
+
+    function incrementCount() {
+      currentCount++;
+      const isComplete = currentCount === targetCount;
+      playBellSound(isComplete);
+      updateCounterUI(true);
+
+      if (isComplete) {
+        showToast('ครบจำนวนจบแล้ว สาธุ 🙏');
+      }
+    }
+
+    function decrementCount() {
+      if (currentCount > 0) {
+        currentCount--;
+        updateCounterUI(false);
+      }
+    }
+
+    function resetCount() {
+      currentCount = 0;
+      updateCounterUI(false);
+      showToast('รีเซ็ตรอบแล้ว');
+    }
+
+    function goToNextChant() {
+      const nextIdx = (currentIndex + 1) % CHANTS.length;
+      selectChant(nextIdx);
+      showToast(`เริ่มบทที่ ${nextIdx + 1}: ${CHANTS[nextIdx].shortTitle}`);
+    }
+
+    // เริ่มต้นแอปพลิเคชัน
+    window.addEventListener('DOMContentLoaded', () => {
+      renderChantGrid();
+      selectChant(0);
+    });
+  </script>
+</body>
+</html>
